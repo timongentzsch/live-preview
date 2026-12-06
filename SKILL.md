@@ -61,6 +61,9 @@ through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help
 - Linux: `tailscale serve` needs root or `sudo tailscale set --operator=$USER` once.
 - `--local` (no tailnet) gives `http://127.0.0.1:P`: fine for this machine and simulators, but a
   phone can't reach it, and on another host it is not a secure context (no service worker, push).
+- Simulators: the iOS simulator opens the tailnet URL like the Mac does; the Android emulator
+  doesn't resolve tailnet names: open `http://localhost:P` there (mobile-sim forwards it; a
+  secure context too), or `--expose`d ports the same way.
 - A port that switched between plain and `--tls` keeps a browser's old connection for a while
   (tailscale's 404): use another port or reopen the browser.
 - State and logs: `$TMPDIR/live-preview/<name>.*`.
