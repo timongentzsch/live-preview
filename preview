@@ -17,8 +17,8 @@ preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAN
     127.0.0.1:P (default: the first free port from 5173), wait until it answers, and serve it
     at https://<this machine>.<tailnet>:P. `{port}` in COMMAND becomes P. --expose P serves
     another local port the same way (an API, an auth or storage stand-in the browser calls).
-    COMMAND gets PORT, PREVIEW_URL, PREVIEW_URL_<P> for each port, and the tailnet host in
-    Vite's allowed hosts. --tls: the dev server serves HTTPS itself with this machine's
+    COMMAND gets PORT, PREVIEW_URL, PREVIEW_URL_<P> for each port, PREVIEW_HOST (the tailnet
+    name, for a dev server's allowed hosts; Vite's is set already). --tls: the dev server serves HTTPS itself with this machine's
     tailnet certificate (PREVIEW_TLS_CERT, PREVIEW_TLS_KEY) and the tailnet passes TLS through,
     for frameworks that build URLs from the request (SvelteKit dev: OAuth callbacks, form CSRF).
     --local: no tailnet, http://127.0.0.1:P only (simulators, this Mac).
@@ -33,7 +33,10 @@ EOF
 name_of() { basename "$PWD"; }
 alive() { [ -f "$STATE/$1.pid" ] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
 
-port_free() { ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+# Free = nothing listens on 127.0.0.1:P (a bind test: lsof isn't on every Linux).
+port_free() {
+  python3 -I -c 'import socket, sys; s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1])))' "$1" 2>/dev/null
+}
 free_port() {
   local p="$1"
   while ! port_free "$p"; do p=$((p + 1)); done
@@ -47,14 +50,25 @@ tailnet_host() {
     python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true
 }
 
-# The dev command for a Node project whose `dev` script runs Vite or Next; else nothing.
+# The dev command for a Node project whose `dev` script runs Vite (SvelteKit, Astro…) or Next,
+# with the package manager its lockfile names; else nothing. Flags after the script's own win.
 detect_command() {
+  local tls="$1" dev run="npm run dev --"
   [ -f package.json ] || return 0
-  local dev
   dev=$(python3 -I -c 'import json; print(json.load(open("package.json")).get("scripts", {}).get("dev", ""))')
+  # npm needs `--` before the script's flags; pnpm, yarn and bun would pass it on literally.
+  if [ -f pnpm-lock.yaml ]; then run="pnpm run dev"
+  elif [ -f yarn.lock ]; then run="yarn run dev"
+  elif [ -f bun.lock ] || [ -f bun.lockb ]; then run="bun run dev"
+  fi
   case "$dev" in
-    *vite*|*svelte-kit*|*astro*) echo "npm run dev -- --host 127.0.0.1 --port {port} --strictPort" ;;
-    *next*) echo "npm run dev -- -H 127.0.0.1 -p {port}" ;;
+    *vite*|*svelte-kit*|*astro*) echo "$run --host 127.0.0.1 --port {port} --strictPort" ;;
+    *next*)
+      if [ "$tls" = 1 ]; then
+        echo "$run -H 127.0.0.1 -p {port} --experimental-https --experimental-https-cert \"\$PREVIEW_TLS_CERT\" --experimental-https-key \"\$PREVIEW_TLS_KEY\""
+      else
+        echo "$run -H 127.0.0.1 -p {port}"
+      fi ;;
   esac
 }
 
@@ -89,7 +103,7 @@ cmd_start() {
   if alive "$name"; then cat "$STATE/$name.url"; return 0; fi
 
   local command="$*"
-  [ -n "$command" ] || command=$(detect_command)
+  [ -n "$command" ] || command=$(detect_command "$tls")
   [ -n "$command" ] || die "no dev command found: give one, e.g. preview start -- python3 -m http.server {port}"
   port="${port:-$(free_port 5173)}"
   port_free "$port" || die "port $port is in use"
@@ -123,12 +137,17 @@ cmd_start() {
   fi
   export PORT="$port" PREVIEW_URL="$base:$port"
   for p in $ports; do export "PREVIEW_URL_${p%%:*}=$base:${p%%:*}"; done
-  [ -z "$host" ] || export __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="$host"
+  # Dev servers refuse other hosts by default: Vite reads this variable, others (Next's
+  # allowedDevOrigins) can read PREVIEW_HOST in their config.
+  [ -z "$host" ] || export PREVIEW_HOST="$host" __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="$host"
 
   echo "$ports" >"$STATE/$name.ports"
   echo "$base:$port" >"$STATE/$name.url"
-  # Its own process group (set -m), so stop ends the dev server's children too.
-  (set -m; cd "$PWD" && nohup bash -c "${command//\{port\}/$port}" >"$STATE/$name.log" 2>&1 & echo $! >"$STATE/$name.pid")
+  # A session of its own (setsid: the dev server's children share its process group, which stop
+  # ends), every descriptor away from the caller's, so a pipe from `preview start` still closes.
+  nohup python3 -I -c 'import os, sys; os.setsid(); os.execvp("bash", ["bash", "-c", sys.argv[1]])' \
+    "${command//\{port\}/$port}" </dev/null >"$STATE/$name.log" 2>&1 &
+  echo $! >"$STATE/$name.pid"
 
   local waited=0
   until curl -sk -o /dev/null -m 5 "$scheme://127.0.0.1:$port/"; do

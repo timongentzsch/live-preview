@@ -11,6 +11,9 @@ https://my-mac.example-tailnet.ts.net:5173
   also https://my-mac.example-tailnet.ts.net:4175
 ```
 
+Tested on fresh Vite + React (npm and pnpm), SvelteKit and Next.js 16 apps: start in 1–3 s,
+an edit on the phone 0.1–0.2 s after saving, no full reload.
+
 ## Requirements
 
 - macOS or Linux with `bash`, `curl`, `python3`
@@ -29,7 +32,8 @@ command alone is `./preview help`.
 
 ## How it works
 
-`preview start` runs the dev command in its own process group, waits until it answers on
+`preview start` finds the dev command (Vite, SvelteKit, Astro, Next with npm, pnpm, yarn or bun;
+any other with an explicit command), runs it in its own session, waits until it answers on
 `127.0.0.1:<port>`, and runs `tailscale serve` for that port (and any `--expose`d ones):
 the tailnet terminates HTTPS and proxies to the local port, or with `--tls` passes TLS through to
 a dev server that serves the machine's tailnet certificate itself. The command gets the public

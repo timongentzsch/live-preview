@@ -12,8 +12,9 @@ compatibility: macOS or Linux with bash, curl and python3; tailscale logged in (
 <this skill's folder>/preview list | url [N] | logs [N] [LINES] | stop [N|--all]
 ```
 
-Run from the project's root. `start` launches COMMAND (default: `npm run dev` for Vite, SvelteKit,
-Astro or Next) in its own process group on `127.0.0.1:P`, waits until it answers, and prints
+Run from the project's root. `start` launches COMMAND (default: the `dev` script for Vite,
+SvelteKit, Astro or Next, through the package manager its lockfile names: npm, pnpm, yarn, bun)
+in its own process group on `127.0.0.1:P`, waits until it answers, and prints
 `https://<machine>.<tailnet>:P`. The server keeps running between turns; edits reach the open page
 through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help` has the details.
 
@@ -30,19 +31,25 @@ through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help
 ## What the project's dev server needs
 
 - **Listen on 127.0.0.1:P** (`{port}`, or the exported `PORT`). A server on `localhost` alone may
-  listen on ::1 only, and nothing reaches it.
+  listen on ::1 only, and nothing reaches it. Anything else works the same with an explicit
+  command: `preview start -- python3 manage.py runserver 127.0.0.1:{port}`,
+  `-- bin/rails server -b 127.0.0.1 -p {port}`, `-- python3 -m http.server {port} --bind 127.0.0.1`.
 - **Absolute URLs from env, not localhost**: COMMAND gets `PREVIEW_URL` and, for each `--expose`d
   port, `PREVIEW_URL_<P>`. Pass them where the app builds links the browser follows (OAuth
   redirects, a storage endpoint for uploads, a CSP that lists them).
 - **Everything the browser calls must be exposed too**: a local auth or S3 stand-in, an API on
   another port: `--expose 4000`.
-- **Host checks**: Vite's is handled (the tailnet name is added through
-  `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`); other servers may need the host allowed by hand.
+- **Host checks**: dev servers refuse requests from other hosts. Vite's is handled (the tailnet
+  name goes into `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`). Next (15+) blocks its hot-reload
+  socket instead, so edits only show after a reload: add
+  `allowedDevOrigins: process.env.PREVIEW_HOST ? [process.env.PREVIEW_HOST] : []` to
+  `next.config`. Others: allow `PREVIEW_HOST` the same way (Django `ALLOWED_HOSTS`, Rails
+  `config.hosts`, webpack-dev-server `allowedHosts`).
 - **`--tls`** when the framework derives its own URL from the request and the page must see
   `https` (SvelteKit dev: OAuth callbacks, form CSRF): the tailnet passes TLS through and the dev
   server serves this machine's tailnet certificate itself from `PREVIEW_TLS_CERT` /
-  `PREVIEW_TLS_KEY`, e.g. in `vite.config`: `server.https = { cert: readFileSync(...), key: ... }`
-  when they are set.
+  `PREVIEW_TLS_KEY`. Next gets its `--experimental-https` flags from the detected command; Vite
+  needs `server.https = { cert: readFileSync(...), key: ... }` in its config when they are set.
 - **Data and sign-in**: use test data and a test sign-in (a seed and stand-ins), never production
   credentials. If the project has no such script yet, write one (start the stand-ins, the dev
   server with test env, seed) and document it in the project's agent instructions.
@@ -51,6 +58,7 @@ through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help
 
 - Everyone on the tailnet can open the URL (`tailscale serve` is tailnet-only, never the
   internet). Don't preview real customer data.
+- Linux: `tailscale serve` needs root or `sudo tailscale set --operator=$USER` once.
 - `--local` (no tailnet) gives `http://127.0.0.1:P`: fine for this machine and simulators, but a
   phone can't reach it, and on another host it is not a secure context (no service worker, push).
 - A port that switched between plain and `--tls` keeps a browser's old connection for a while
