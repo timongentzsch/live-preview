@@ -8,20 +8,21 @@ compatibility: macOS or Linux with bash, curl and python3; tailscale logged in (
 # live-preview
 
 ```
-<this skill's folder>/preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAND]
-<this skill's folder>/preview list | url [N] | logs [N] [LINES] | stop [N|--all]
+<this skill's folder>/scripts/preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAND]
+<this skill's folder>/scripts/preview list | url [N] | logs [N] [LINES] | stop [N|--all]
 ```
 
 Run from the project's root. `start` launches COMMAND (default: the `dev` script for Vite,
 SvelteKit, Astro or Next, through the package manager its lockfile names: npm, pnpm, yarn, bun)
-in its own process group on `127.0.0.1:P`, waits until it answers, and prints
-`https://<machine>.<tailnet>:P`. The server keeps running between turns; edits reach the open page
-through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help` has the details.
+in its own process group on `127.0.0.1:P`, waits until it answers (`PREVIEW_WAIT`, default 180 s),
+and prints `https://<machine>.<tailnet>:P`. `{port}` in COMMAND becomes P. N defaults to the
+folder's name, P to the first free port from 5173, LINES to 40. The server keeps running between
+turns; edits reach the open page through the framework's hot reload.
 
 ## When the user gives feedback
 
 1. Once per session: `preview start`, then give the user the URL (they open it on their phone,
-   which must be on the same tailnet). Starting again prints the running preview's URL.
+   which must be on the same tailnet). Starting a running preview again prints its URL.
 2. Per round of feedback: edit, check the change yourself (the browser or `mobile-sim` on the same
    URL), tell the user what changed. No restart, no commit needed.
 3. When the change is agreed, run the project's usual checks and ship it the usual way. The
@@ -37,8 +38,8 @@ through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help
 - **Absolute URLs from env, not localhost**: COMMAND gets `PREVIEW_URL` and, for each `--expose`d
   port, `PREVIEW_URL_<P>`. Pass them where the app builds links the browser follows (OAuth
   redirects, a storage endpoint for uploads, a CSP that lists them).
-- **Everything the browser calls must be exposed too**: a local auth or S3 stand-in, an API on
-  another port: `--expose 4000`.
+- **Everything the browser calls must be exposed too** (a local auth or S3 stand-in, an API on
+  another port): `--expose 4000`, started by COMMAND (the port must be free before `start`).
 - **Host checks**: dev servers refuse requests from other hosts. Vite's is handled (the tailnet
   name goes into `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`). Next (15+) blocks its hot-reload
   socket instead, so edits only show after a reload: add
@@ -48,8 +49,8 @@ through the framework's hot reload. `{port}` in COMMAND becomes P. `preview help
 - **`--tls`** when the framework derives its own URL from the request and the page must see
   `https` (SvelteKit dev: OAuth callbacks, form CSRF): the tailnet passes TLS through and the dev
   server serves this machine's tailnet certificate itself from `PREVIEW_TLS_CERT` /
-  `PREVIEW_TLS_KEY`. Next gets its `--experimental-https` flags from the detected command; Vite
-  needs `server.https = { cert: readFileSync(...), key: ... }` in its config when they are set.
+  `PREVIEW_TLS_KEY`. The detected Next command gets its `--experimental-https` flags; Vite needs
+  `server.https = { cert: readFileSync(...), key: ... }` in its config when they are set.
 - **Data and sign-in**: use test data and a test sign-in (a seed and stand-ins), never production
   credentials. If the project has no such script yet, write one (start the stand-ins, the dev
   server with test env, seed) and document it in the project's agent instructions.

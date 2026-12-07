@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# live-preview: run a project's dev server in the background and serve it over the tailnet
+# (HTTPS through `tailscale serve`), so edits show on a phone within seconds. See ../SKILL.md.
+set -euo pipefail
+shopt -s nullglob
+
+STATE="${TMPDIR:-/tmp}/live-preview"
+WAIT_SECS="${PREVIEW_WAIT:-180}"   # a cold dev server compiles its first page on request
+mkdir -p "$STATE"
+
+usage() {
+  cat <<'EOF'
+preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAND...]
+preview list | url [N] | logs [N] [LINES] | stop [N|--all]
+  COMMAND      default: the `dev` script (Vite, SvelteKit, Astro, Next); {port} becomes P
+  N, P, LINES  default: this folder's name, the first free port from 5173, 40
+  --expose P   also serve local port P (an API or a stand-in the browser calls)
+  --tls        the dev server serves HTTPS itself (PREVIEW_TLS_CERT, PREVIEW_TLS_KEY)
+  --local      no tailnet: http://127.0.0.1:P only
+  COMMAND gets PORT, PREVIEW_URL, PREVIEW_URL_<P>, PREVIEW_HOST. PREVIEW_WAIT: seconds (180).
+EOF
+}
+
+die() { echo "preview: $*" >&2; exit 1; }
+alive() { [ -f "$STATE/$1.pid" ] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
+
+# Free = nothing listens on 127.0.0.1:P (a bind test: lsof isn't on every Linux).
+port_free() {
+  python3 -I -c 'import socket, sys; s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1])))' "$1" 2>/dev/null
+}
+
+# The tailnet DNS name of this machine, or nothing (no tailscale, logged out, no MagicDNS).
+tailnet_host() {
+  command -v tailscale >/dev/null 2>&1 || return 0
+  tailscale status --self --json 2>/dev/null |
+    python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true
+}
+
+# The dev command for a Node project whose `dev` script runs Vite (SvelteKit, Astro…) or Next,
+# through the package manager its lockfile names; else nothing. $1 non-empty: --tls.
+detect_command() {
+  local dev run="npm run dev --"   # npm needs `--`; pnpm, yarn and bun would pass it on literally
+  local https=" --experimental-https --experimental-https-cert \"\$PREVIEW_TLS_CERT\" --experimental-https-key \"\$PREVIEW_TLS_KEY\""
+  [ -f package.json ] || return 0
+  dev=$(python3 -I -c 'import json; print(json.load(open("package.json")).get("scripts", {}).get("dev", ""))')
+  if [ -f pnpm-lock.yaml ]; then run="pnpm run dev"
+  elif [ -f yarn.lock ]; then run="yarn run dev"
+  elif [ -f bun.lock ] || [ -f bun.lockb ]; then run="bun run dev"
+  fi
+  case "$dev" in
+    *vite*|*svelte-kit*|*astro*) echo "$run --host 127.0.0.1 --port {port} --strictPort" ;;
+    *next*) echo "$run -H 127.0.0.1 -p {port}${1:+$https}" ;;
+  esac
+}
+
+# Serves NAME's ports on the tailnet, all or none, recorded in NAME.ports for unserve. A port is
+# P:https (the tailnet terminates TLS) or P:tcp (passed through, --tls). tailscale's refusal (a
+# port already served, no HTTPS certificates) goes to stderr.
+serve() {
+  local name="$1" p kind target out; shift
+  for p in "$@"; do
+    kind="${p##*:}" target=http
+    [ "$kind" = https ] || target=tcp
+    out=$(tailscale serve --bg "--$kind=${p%%:*}" "$target://127.0.0.1:${p%%:*}" 2>&1) || {
+      echo "$out" | head -1 >&2; unserve "$name"
+      die "tailscale serve on ${p%%:*} failed (above); tailscale serve status shows what holds it"
+    }
+    echo "$p" >>"$STATE/$name.ports"
+  done
+}
+unserve() {
+  local p
+  [ -f "$STATE/$1.ports" ] || return 0
+  while read -r p; do tailscale serve "--${p##*:}=${p%%:*}" off >/dev/null 2>&1 || true; done <"$STATE/$1.ports"
+  rm -f "$STATE/$1.ports"
+}
+
+# Runs NAME's COMMAND in a session of its own (its children share the process group stop ends),
+# every descriptor away from the caller's, so a pipe from `preview start` still closes.
+launch() {
+  nohup python3 -I -c 'import os, sys; os.setsid(); os.execvp("bash", ["bash", "-c", sys.argv[1]])' \
+    "$2" </dev/null >"$STATE/$1.log" 2>&1 &
+  echo $! >"$STATE/$1.pid"
+}
+
+# Waits until URL answers; on exit of the command (then stopped) or timeout, shows its log's end.
+wait_up() {
+  local name="$1" url="$2" deadline=$((SECONDS + WAIT_SECS))
+  until curl -sk -o /dev/null -m 5 "$url"; do
+    if alive "$name" && [ "$SECONDS" -lt "$deadline" ]; then sleep 1; continue; fi
+    tail -20 "$STATE/$name.log" >&2
+    alive "$name" || { cmd_stop "$name" >/dev/null; die "the dev command exited (log above)"; }
+    die "nothing answered at $url within ${WAIT_SECS}s (still running: preview logs $name)"
+  done
+}
+
+cmd_start() {
+  local name="${PWD##*/}" port="" expose="" tls="" local_only="" p
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --name) name="$2"; shift 2 ;;
+      --port) port="$2"; shift 2 ;;
+      --expose) expose="$expose $2"; shift 2 ;;
+      --local) local_only=1; shift ;;
+      --tls) tls=1; shift ;;
+      --) shift; break ;;
+      -*) die "unknown option $1 (preview help)" ;;
+      *) break ;;
+    esac
+  done
+  if alive "$name"; then cat "$STATE/$name.url"; return 0; fi
+  [ ! -f "$STATE/$name.pid" ] || cmd_stop "$name" >/dev/null   # an exited run: its serves go too
+  local command="${*:-$(detect_command "$tls")}"
+  [ -n "$command" ] || die "no dev command found: give one, e.g. preview start -- python3 -m http.server {port}"
+  [ -n "$port" ] || { port=5173; while ! port_free "$port"; do port=$((port + 1)); done; }
+  for p in $port $expose; do port_free "$p" || die "port $p is in use"; done
+  [ -z "$tls" ] || [ -z "$local_only" ] || die "--tls needs the tailnet (not with --local)"
+
+  local host="" base="http://127.0.0.1" scheme=http kind=https ports=()
+  if [ -z "$local_only" ]; then
+    host=$(tailnet_host)
+    [ -n "$host" ] || die "tailscale isn't running or logged in here (tailscale up), or use --local"
+    base="https://$host"
+    if [ -n "$tls" ]; then
+      tailscale cert --cert-file "$STATE/$host.crt" --key-file "$STATE/$host.key" "$host" >/dev/null 2>&1 ||
+        die "tailscale cert failed (HTTPS certificates must be enabled for the tailnet)"
+      export PREVIEW_TLS_CERT="$STATE/$host.crt" PREVIEW_TLS_KEY="$STATE/$host.key"
+      scheme=https kind=tcp
+    fi
+    ports=("$port:$kind")
+    for p in $expose; do ports+=("$p:https"); done
+    serve "$name" "${ports[@]}"
+    # Dev servers refuse other hosts: Vite reads this variable, others can allow PREVIEW_HOST.
+    export PREVIEW_HOST="$host" __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="$host"
+  fi
+  export PORT="$port" PREVIEW_URL="$base:$port"
+  for p in $port $expose; do export "PREVIEW_URL_$p=$base:$p"; done
+
+  echo "$base:$port" >"$STATE/$name.url"
+  launch "$name" "${command//\{port\}/$port}"
+  wait_up "$name" "$scheme://127.0.0.1:$port/"
+  echo "$base:$port"
+  for p in $expose; do echo "  also $base:$p"; done
+}
+
+cmd_stop() {
+  local name="$1" pid f
+  if [ "$name" = --all ]; then
+    for f in "$STATE"/*.pid; do cmd_stop "$(basename "$f" .pid)"; done
+    return 0
+  fi
+  [ -f "$STATE/$name.pid" ] || die "no preview named $name (preview list)"
+  pid=$(cat "$STATE/$name.pid")
+  kill -TERM -- "-$pid" 2>/dev/null || true
+  for _ in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done   # 5 s to exit cleanly
+  kill -KILL -- "-$pid" 2>/dev/null || true
+  unserve "$name"
+  rm -f "$STATE/$name".{pid,url}
+  echo "stopped $name"
+}
+
+cmd_list() {
+  local f n
+  for f in "$STATE"/*.pid; do
+    n=$(basename "$f" .pid)
+    if alive "$n"; then echo "$n  $(cat "$STATE/$n.url")"; else echo "$n  (exited: preview logs $n; preview stop $n)"; fi
+  done
+}
+
+name="${2:-${PWD##*/}}"   # stop, url and logs: N defaults to this folder's name
+case "${1:-help}" in
+  start) shift; cmd_start "$@" ;;
+  stop) cmd_stop "$name" ;;
+  list) cmd_list ;;
+  url) [ -f "$STATE/$name.url" ] || die "no preview named $name (preview list)"; cat "$STATE/$name.url" ;;
+  logs) tail -n "${3:-40}" "$STATE/$name.log" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac
