@@ -13,7 +13,8 @@ die() { echo "preview: $*" >&2; exit 1; }
 usage() {
   cat <<'EOF'
 preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAND...]
-    Start COMMAND (default: the project's `npm run dev`, Vite or Next) in the background on
+    Start COMMAND (default: the project's `dev` script for Vite, SvelteKit, Astro or Next,
+    through npm, pnpm, yarn or bun as its lockfile says) in the background on
     127.0.0.1:P (default: the first free port from 5173), wait until it answers, and serve it
     at https://<this machine>.<tailnet>:P. `{port}` in COMMAND becomes P. --expose P serves
     another local port the same way (an API, an auth or storage stand-in the browser calls).
