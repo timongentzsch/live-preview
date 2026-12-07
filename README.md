@@ -1,6 +1,6 @@
 # live-preview
 
-An agent skill (Claude Code, Codex and other [Agent Skills](https://agentskills.io) clients) that
+An [Agent Skill](https://agentskills.io) for any agent that reads `SKILL.md` (Claude Code, Codex, OpenCode and others) that
 keeps a web project's dev server running and reachable from your phone over your
 [Tailscale](https://tailscale.com) tailnet. You give feedback, the agent edits, and the page on
 your phone updates within seconds through hot reload, without waiting for CI or a deploy.
@@ -24,10 +24,11 @@ an edit on the phone 0.1–0.2 s after saving, no full reload.
 ## Install
 
 ```
-git clone https://github.com/timongentzsch/live-preview ~/.claude/skills/live-preview
+git clone https://github.com/timongentzsch/live-preview ~/.agents/skills/live-preview   # Codex, OpenCode, …
+ln -s ~/.agents/skills/live-preview ~/.claude/skills/live-preview                         # Claude Code
 ```
 
-(or `~/.codex/skills/live-preview` for Codex). The agent reads [SKILL.md](SKILL.md), which also
+The agent reads [SKILL.md](SKILL.md), which also
 explains how it works; the command alone is `scripts/preview help`.
 
 ## License
