@@ -1,0 +1,105 @@
+{
+ "skill": "live-preview",
+ "queries": [
+  {
+   "query": "I want to see this on my phone while you iterate on the hero section",
+   "should_trigger": true,
+   "split": "train"
+  },
+  {
+   "query": "can you make the dev server reachable from my iPad? localhost obviously doesn't work there",
+   "should_trigger": true,
+   "split": "train"
+  },
+  {
+   "query": "give me a link to the current dev build so I can show it to my colleague on their laptop",
+   "should_trigger": true,
+   "split": "test"
+  },
+  {
+   "query": "let's do the copy changes together: start it up so I can watch on my phone and tell you what to fix",
+   "should_trigger": true,
+   "split": "train"
+  },
+  {
+   "query": "open localhost:5173 on my phone",
+   "should_trigger": true,
+   "split": "test"
+  },
+  {
+   "query": "I'm on the couch with just my phone. keep the app running and send me something I can tap, I'll give you feedback on the mobile layout as we go",
+   "should_trigger": true,
+   "split": "train"
+  },
+  {
+   "query": "how can I try the camera upload on my real Android phone before we merge? getUserMedia needs https",
+   "should_trigger": true,
+   "split": "test"
+  },
+  {
+   "query": "spin up the sveltekit app so I can click through it on my other mac",
+   "should_trigger": true,
+   "split": "train"
+  },
+  {
+   "query": "show the designer the WIP checkout page without deploying anything",
+   "should_trigger": true,
+   "split": "test"
+  },
+  {
+   "query": "I'd like to review the new settings page on an actual iPhone, not a simulator",
+   "should_trigger": true,
+   "split": "train"
+  },
+  {
+   "query": "deploy this branch to staging",
+   "should_trigger": false,
+   "split": "train"
+  },
+  {
+   "query": "why is the vercel preview deployment for PR #42 failing?",
+   "should_trigger": false,
+   "split": "train"
+  },
+  {
+   "query": "set up netlify deploy previews for every pull request",
+   "should_trigger": false,
+   "split": "test"
+  },
+  {
+   "query": "check the signup page in the iOS simulator and take a screenshot with the keyboard open",
+   "should_trigger": false,
+   "split": "train"
+  },
+  {
+   "query": "my vite dev server crashes on startup with EADDRINUSE, fix it",
+   "should_trigger": false,
+   "split": "test"
+  },
+  {
+   "query": "add storybook so we can preview the components in isolation",
+   "should_trigger": false,
+   "split": "train"
+  },
+  {
+   "query": "set up tailscale ssh on the build server",
+   "should_trigger": false,
+   "split": "test"
+  },
+  {
+   "query": "make the markdown preview pane in the editor update as you type",
+   "should_trigger": false,
+   "split": "train"
+  },
+  {
+   "query": "test the swipe gestures on an android emulator",
+   "should_trigger": false,
+   "split": "test"
+  },
+  {
+   "query": "expose our local API publicly with a cloudflare tunnel so the stripe webhook can reach it",
+   "should_trigger": false,
+   "split": "train"
+  }
+ ]
+}
