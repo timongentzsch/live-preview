@@ -23,8 +23,8 @@ turns; edits reach the open page through the framework's hot reload.
 
 1. Once per session: `preview start`, then give the user the URL (they open it on their phone,
    which must be on the same tailnet). Starting a running preview again prints its URL.
-2. Per round of feedback: edit, check the change yourself (the browser or `mobile-sim` on the same
-   URL), tell the user what changed. No restart, no commit needed.
+2. Per round of feedback: edit, check the change yourself (the browser or, if installed, `mobile-sim`
+   on the same URL), tell the user what changed. No restart, no commit needed.
 3. When the change is agreed, run the project's usual checks and ship it the usual way. The
    preview never replaces the tests or the deploy.
 4. `preview stop` when done (it also removes the tailnet serves).
@@ -35,9 +35,10 @@ turns; edits reach the open page through the framework's hot reload.
   listen on ::1 only, and nothing reaches it. Anything else works the same with an explicit
   command: `preview start -- python3 manage.py runserver 127.0.0.1:{port}`,
   `-- bin/rails server -b 127.0.0.1 -p {port}`, `-- python3 -m http.server {port} --bind 127.0.0.1`.
-- **Absolute URLs from env, not localhost**: COMMAND gets `PREVIEW_URL` and, for each `--expose`d
-  port, `PREVIEW_URL_<P>`. Pass them where the app builds links the browser follows (OAuth
-  redirects, a storage endpoint for uploads, a CSP that lists them).
+- **Absolute URLs from env, not localhost**: COMMAND gets `PREVIEW_URL`, `PREVIEW_HOST` (the
+  tailnet name; unset with `--local`) and, for each `--expose`d port, `PREVIEW_URL_<P>`. Pass
+  them where the app builds links the browser follows (OAuth redirects, a storage endpoint for
+  uploads, a CSP that lists them).
 - **Everything the browser calls must be exposed too** (a local auth or S3 stand-in, an API on
   another port): `--expose 4000`, started by COMMAND (the port must be free before `start`).
 - **Host checks**: dev servers refuse requests from other hosts. Vite's is handled (the tailnet
@@ -63,8 +64,8 @@ turns; edits reach the open page through the framework's hot reload.
 - `--local` (no tailnet) gives `http://127.0.0.1:P`: fine for this machine and simulators, but a
   phone can't reach it, and on another host it is not a secure context (no service worker, push).
 - Simulators: the iOS simulator opens the tailnet URL like the Mac does; the Android emulator
-  doesn't resolve tailnet names: open `http://localhost:P` there (mobile-sim forwards it; a
-  secure context too), or `--expose`d ports the same way.
+  doesn't resolve tailnet names: open `http://localhost:P` there (mobile-sim, if installed,
+  forwards it; a secure context too), or `--expose`d ports the same way.
 - A port that switched between plain and `--tls` keeps a browser's old connection for a while
   (tailscale's 404): use another port or reopen the browser.
 - State and logs: `$TMPDIR/live-preview/<name>.*`.
