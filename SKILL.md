@@ -1,6 +1,6 @@
 ---
 name: live-preview
-description: Runs a project's dev server in the background and serves it over the tailnet (HTTPS via tailscale serve), so the user sees each edit on their phone or another computer within seconds, with hot reload and without CI or a deploy. Use when the user wants to give feedback on a web app change live, try a change on a real phone before it ships, or asks for a preview, staging or dev link they can open themselves.
+description: Gives the user a link to the running dev server that opens on their own phone, tablet or another computer (HTTPS over their Tailscale tailnet), so they see each edit within seconds while giving feedback - no deploy, no CI. Use when the user wants to see or try work in progress on a real device, open localhost from their phone, show a colleague the dev build, or review changes live as they are made. Not for deploying, staging or hosted preview deployments (Vercel, Netlify), public tunnels, or the agent testing on a simulator itself (mobile-sim).
 license: MIT
 compatibility: macOS or Linux with bash, curl and python3; tailscale logged in (HTTPS certificates enabled on the tailnet) for links that work on other devices.
 ---

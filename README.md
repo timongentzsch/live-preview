@@ -31,6 +31,8 @@ ln -s ~/.agents/skills/live-preview ~/.claude/skills/live-preview               
 The agent reads [SKILL.md](SKILL.md), which also
 explains how it works; the command alone is `scripts/preview help`.
 
+`evals/triggers.json` lists prompts that should and shouldn't load the skill; `python3 evals/run_triggers.py` measures how often an agent (Claude Code or Codex) loads it.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
