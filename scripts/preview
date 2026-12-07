@@ -24,9 +24,17 @@ EOF
 die() { echo "preview: $*" >&2; exit 1; }
 alive() { [ -f "$STATE/$1.pid" ] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
 
-# Free = nothing listens on 127.0.0.1:P (a bind test: lsof isn't on every Linux).
+# Free = nothing answers on 127.0.0.1 or ::1 at P (a connect, not a test bind: macOS refuses a bind
+# while closed connections linger, and lsof isn't on every Linux).
 port_free() {
-  python3 -I -c 'import socket, sys; s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1])))' "$1" 2>/dev/null
+  python3 -I -c '
+import socket, sys
+for host in ("127.0.0.1", "::1"):
+    try:
+        socket.create_connection((host, int(sys.argv[1])), timeout=0.5).close()
+        sys.exit(1)
+    except OSError:
+        pass' "$1"
 }
 
 # The tailnet DNS name of this machine, or nothing (no tailscale, logged out, no MagicDNS).
