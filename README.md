@@ -28,7 +28,7 @@ git clone https://github.com/timongentzsch/live-preview ~/.claude/skills/live-pr
 ```
 
 (or `~/.codex/skills/live-preview` for Codex). The agent reads [SKILL.md](SKILL.md); the
-command alone is `./preview help`.
+command alone is `scripts/preview help`.
 
 ## How it works
 

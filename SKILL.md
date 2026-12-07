@@ -8,8 +8,8 @@ compatibility: macOS or Linux with bash, curl and python3; tailscale logged in (
 # live-preview
 
 ```
-<this skill's folder>/preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAND]
-<this skill's folder>/preview list | url [N] | logs [N] [LINES] | stop [N|--all]
+<this skill's folder>/scripts/preview start [--name N] [--port P] [--expose P]... [--tls|--local] [--] [COMMAND]
+<this skill's folder>/scripts/preview list | url [N] | logs [N] [LINES] | stop [N|--all]
 ```
 
 Run from the project's root. `start` launches COMMAND (default: the `dev` script for Vite,
